@@ -33,7 +33,7 @@ class MainActivity : Activity() {
         }
         fun button(label: String, action: () -> Unit) = Button(this).apply { text = label; setOnClickListener { action() } }
         layout.addView(ImageView(this).apply { setImageResource(R.drawable.waypoint_logo); layoutParams = LinearLayout.LayoutParams(72, 72).apply { gravity = Gravity.CENTER_HORIZONTAL } })
-        layout.addView(line("Waypoint Alert · v0.1.3", 20f))
+        layout.addView(line("Waypoint Alert · v0.1.4", 20f))
         layout.addView(line("Distancia de aviso"))
         val group = RadioGroup(this)
         for (d in listOf(0, 50, 100, 300)) {

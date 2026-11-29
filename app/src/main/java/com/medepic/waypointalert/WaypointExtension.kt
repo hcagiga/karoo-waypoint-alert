@@ -4,7 +4,7 @@ import io.hammerhead.karooext.extension.KarooExtension
 import io.hammerhead.karooext.internal.Emitter
 import io.hammerhead.karooext.models.MapEffect
 
-class WaypointExtension : KarooExtension("waypoint-alert-v2", "0.1.3") {
+class WaypointExtension : KarooExtension("waypoint-alert-v2", "0.1.4") {
     override fun onCreate() {
         super.onCreate()
         (application as WaypointApp).monitor.log("Servicio de extensión iniciado")

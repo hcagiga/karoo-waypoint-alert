@@ -26,12 +26,17 @@ class WaypointMonitor(private val context: Context) {
     val prefs = context.getSharedPreferences("waypoint", Context.MODE_PRIVATE)
     private val system = KarooSystemService(context)
     private val handler = Handler(Looper.getMainLooper())
-    private val engine = AlertEngine()
+    private val engine = PhysicalAlertEngine()
+    private val tracker = ContinuousRouteTracker()
+    private var matched: Projection? = null
+    private var lastGpsMatchAt = -1L
+    private var previousGps: GeoPoint? = null
+    private var rideActive = false
     private var route: OnNavigationState.NavigationState.NavigatingRoute? = null
     private var routeKey = ""
     private var geometry = emptyList<GeoPoint>()
     private var globals = emptyList<Symbol.POI>()
-    private var points = emptyList<Waypoint>()
+    private var points = emptyList<PhysicalWaypoint>()
     private var remaining: Double? = null
     private var onRoute: Double? = null
     private var streamAt = 0L
@@ -87,8 +92,24 @@ class WaypointMonitor(private val context: Context) {
             system.addConsumer<RideState>(onError = { msg -> handler.post { error("Actividad", msg) } }) { event ->
                 handler.post {
                     ride = event.javaClass.simpleName
-                    recording = event is RideState.Recording
-                    if (event is RideState.Idle) { engine.reset(); next = "—" }
+                    recording = event is RideState.Recording || (event is RideState.Paused && event.auto)
+                    if (event is RideState.Idle) {
+                        if (rideActive) {
+                            engine.reset()
+                            prefs.edit().remove("alerted").apply()
+                        }
+                        rideActive = false
+                        tracker.reset()
+                        matched = null
+                        previousGps = null
+                        lastGpsMatchAt = -1L
+                        next = "—"
+                    } else if (event is RideState.Recording || event is RideState.Paused) {
+                        if (!rideActive) {
+                            rideActive = true
+                            engine.restore(prefs.getStringSet("alerted", emptySet()) ?: emptySet())
+                        }
+                    }
                     log("Actividad: $ride")
                     evaluate()
                 }
@@ -100,7 +121,10 @@ class WaypointMonitor(private val context: Context) {
                     val key = active?.let { "${it.name}:${it.routePolyline.hashCode()}:${it.reversed}" } ?: ""
                     if (key != routeKey) {
                         routeKey = key
-                        engine.reset()
+                        tracker.reset()
+                        matched = null
+                        previousGps = null
+                        lastGpsMatchAt = -1L
                         remaining = null
                         streamAt = 0
                         geometry = try {
@@ -141,51 +165,66 @@ class WaypointMonitor(private val context: Context) {
 
     private fun rebuild() {
         val active = route ?: run { points = emptyList(); return }
-        val local = active.pois
-        val ids = local.map { it.id }.toSet()
-        points = (local + globals.filter { it.id !in ids }).flatMap { poi ->
-            val isLocal = poi.id in ids
+        val candidates = mutableListOf<PhysicalWaypoint>()
+        fun add(poi: Symbol.POI, local: Boolean) {
+            val position = GeoPoint(poi.lat, poi.lng)
+            if (!position.lat.isFinite() || !position.lng.isFinite()) return
             val name = poi.name?.takeIf { it.isNotBlank() } ?: "Punto de interés"
-            val native = if (isLocal && !active.reversed) poi.distancesAlongRoute.filter { it.isFinite() && it in 0.0..active.routeDistance } else emptyList()
-            if (native.isNotEmpty()) native.mapIndexed { i, d -> Waypoint("${poi.id}:$i", name, d) }
-            else {
-                val projection = RouteGeometry.project(GeoPoint(poi.lat, poi.lng), geometry)
-                if (projection != null && projection.offset <= 60.0) listOf(Waypoint("${poi.id}:0", name, projection.along))
-                else emptyList()
+            val projections = ContinuousRouteTracker.projections(position, geometry)
+            val nearby = projections.filter { it.offset <= 60.0 }
+            if (!local && nearby.isEmpty()) return
+            val offsets = nearby.sortedBy { it.offset }.fold(mutableListOf<Double>()) { acc, p ->
+                if (acc.none { kotlin.math.abs(it - p.along) < 30 }) acc.add(p.along)
+                acc
             }
+            val key = "${name.trim().lowercase(Locale.ROOT)}:${(position.lat * 100000).roundToInt()}:${(position.lng * 100000).roundToInt()}"
+            val existing = candidates.indexOfFirst { it.id == poi.id || (it.name.equals(name, true) && geoDistance(it.geo, position) <= 12) }
+            if (existing < 0) candidates.add(PhysicalWaypoint(poi.id, key, name, position, offsets.sorted()))
         }
-        if (local.isNotEmpty()) log("POI sin distancia SDK: ${local.count { it.distancesAlongRoute.isEmpty() }}")
+        active.pois.forEach { add(it, true) }
+        globals.forEach { add(it, false) }
+        points = candidates
+        log("POI físicos: ${points.size} · " + points.joinToString { "${it.name} [${it.along.size} tramos]" })
     }
 
     private fun evaluate() {
         val now = SystemClock.elapsedRealtime()
         val active = route
-        val gps = location?.takeIf { now - locationAt < 10000 }?.let { RouteGeometry.project(it, geometry) }
-        val sdk = remaining?.takeIf { now - streamAt < 10000 && it.isFinite() && active != null && it in 0.0..(active.routeDistance + 50) }
-        val progress = if (active != null && sdk != null && onRoute != 0.0 && (gps == null || gps.offset <= 80)) active.routeDistance - sdk
-            else gps?.takeIf { it.offset <= 60 }?.along
-        progressText = progress?.let { "${it.roundToInt()} m (${if (sdk != null && onRoute != 0.0 && (gps == null || gps.offset <= 80)) "SDK" else "GPS"})" } ?: "—"
-        next = if (progress != null) points.filter { it.position >= progress - 15 }.minByOrNull { it.position }?.let { "${it.name} · ${(it.position - progress).roundToInt()} m" } ?: "Ninguno" else "—"
+        val current = location?.takeIf { now - locationAt < 10000 }
+        val sdkProgress = remaining?.takeIf { it.isFinite() && active != null && now - streamAt < 10000 && onRoute == 1.0 && it in 0.0..active.routeDistance }?.let { active!!.routeDistance - it }
+        if (current != null && locationAt != lastGpsMatchAt && active != null && rideActive) {
+            val elapsed = if (lastGpsMatchAt < 0) 0.0 else (locationAt - lastGpsMatchAt).coerceAtLeast(0) / 1000.0
+            val moved = previousGps?.let { geoDistance(it, current) } ?: 0.0
+            matched = tracker.update(current, geometry, elapsed, moved, sdkProgress)
+            previousGps = current
+            lastGpsMatchAt = locationAt
+        }
+        val progress = matched?.along
+        progressText = progress?.let { "${it.roundToInt()} m (GPS continuo)" } ?: "—"
+        val threshold = prefs.getInt("distance", 50)
+        val candidate = if (current != null) engine.closest(points, current, progress, threshold) else null
+        next = candidate?.let { "${it.point.name} · directa ${it.direct.roundToInt()} m · ruta ${it.along?.roundToInt() ?: "—"} m" } ?: "Ninguno pendiente"
         reason = when {
             !recording -> "Esperando grabación"
             active == null -> "Sin ruta activa"
-            active.rejoinPolyline != null || active.rejoinDistance != null -> "Regresando a la ruta"
             points.isEmpty() -> "Sin POI utilizables"
-            progress == null -> "Sin progreso fiable"
+            current == null -> "Sin GPS reciente"
             else -> "Vigilando"
         }
         if (recording && now - lastSample >= 5000) {
             lastSample = now
-            log("$reason · POI ${points.size} · $progressText · $next · $stream")
+            log("$reason · POI ${points.size} · $progressText · SDK ${sdkProgress?.roundToInt() ?: "—"} · $next")
         }
-        if (reason != "Vigilando" || progress == null || now - lastAlert < 5000) return
-        val threshold = prefs.getInt("distance", 50)
-        val approach = engine.next(routeKey, progress, points, threshold) ?: return
-        val detail = if (approach.remaining <= 0) "Has llegado" else "A ${approach.remaining.roundToInt()} m"
-        val sent = visual(approach.waypoint.name, detail)
-        log("AVISO ${approach.waypoint.name} · $detail · visual=$sent")
+        if (reason != "Vigilando" || current == null) return
+        val approach = engine.next(points, current, progress, threshold) ?: return
+        // Allow consecutive nearby points; do not skip a point during the previous alert.
+        if (now - lastAlert < 1000) return
+        val detail = if (approach.distance <= 12 && threshold == 0) "Has llegado" else "A ${approach.distance.roundToInt()} m"
+        val sent = visual(approach.point.name, detail)
+        log("AVISO ${approach.point.name} · $detail · directa ${approach.direct.roundToInt()} · ruta ${approach.along?.roundToInt() ?: "—"} · ${approach.source} · visual=$sent")
         if (sent) {
-            engine.markAlerted(approach.waypoint)
+            engine.mark(approach.point)
+            prefs.edit().putStringSet("alerted", engine.snapshot()).apply()
             lastAlert = now
             if (prefs.getBoolean("sound", true)) log("Sonido enviado: ${sound()}")
         }

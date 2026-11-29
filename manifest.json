@@ -2,10 +2,10 @@
   "label": "Waypoint Alert",
   "packageName": "com.medepic.waypointalert.v2",
   "latestApkUrl": "https://github.com/hcagiga/karoo-waypoint-alert/releases/latest/download/app-release.apk",
-  "latestVersion": "0.1.3",
-  "latestVersionCode": 4,
+  "latestVersion": "0.1.4",
+  "latestVersionCode": 5,
   "developer": "Mediterranean Epic",
   "description": "Avisos configurables de waypoints en ruta.",
-  "releaseNotes": "Logo, ajustes, pruebas independientes y diagnóstico de ruta y POI.",
+  "releaseNotes": "Aviso único por punto físico, seguimiento continuo del track y comprobación GPS de llegada.",
   "iconUrl": "https://github.com/hcagiga/karoo-waypoint-alert/releases/latest/download/waypoint_logo.png"
 }
