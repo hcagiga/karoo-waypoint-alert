@@ -8,7 +8,7 @@ import io.hammerhead.karooext.extension.KarooExtension
 import io.hammerhead.karooext.models.*
 import kotlin.math.roundToInt
 
-class WaypointExtension : KarooExtension("waypoint-alert", "0.1.0") {
+class WaypointExtension : KarooExtension("waypoint-alert", "0.1.1") {
     private val system by lazy { KarooSystemService(this) }
     private val handler = Handler(Looper.getMainLooper())
     private val engine = AlertEngine()
