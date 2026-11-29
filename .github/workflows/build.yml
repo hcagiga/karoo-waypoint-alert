@@ -61,15 +61,15 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: KarooWaypointAlert-v0.1.2
+          name: KarooWaypointAlert-v0.1.3
           path: app/build/outputs/apk/release/app-release.apk
       - name: Publish one-off installation test release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v0.1.2 >/dev/null 2>&1; then
+          if gh release view v0.1.3 >/dev/null 2>&1; then
             echo "Release already exists; refusing to replace APK with a different signature."
             exit 0
           fi
-          gh release create v0.1.2 app/build/outputs/apk/release/app-release.apk manifest.json --target "$GITHUB_SHA" --title "Waypoint Alert 0.1.2" --notes "Clean-install diagnostic build. New package and test certificate; future permanent-signature builds may require uninstalling this test version."
+          gh release create v0.1.3 app/build/outputs/apk/release/app-release.apk manifest.json app/src/main/res/drawable-nodpi/waypoint_logo.png --target "$GITHUB_SHA" --title "Waypoint Alert 0.1.3" --notes "Diagnostic build with settings, logo, route and global POIs, and persistent log. Uninstall 0.1.2 before installing if using the temporary signing key."

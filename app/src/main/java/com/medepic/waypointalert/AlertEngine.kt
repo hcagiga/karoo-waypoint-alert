@@ -8,13 +8,13 @@ class AlertEngine {
     private val alerted = mutableSetOf<String>()
     private var routeKey: String? = null
     fun reset() { alerted.clear(); routeKey = null }
-    fun next(key: String, progress: Double, points: List<Waypoint>): Approach? {
+    fun next(key: String, progress: Double, points: List<Waypoint>, threshold: Int = 50): Approach? {
         if (routeKey != key) { reset(); routeKey = key }
         if (!progress.isFinite()) return null
         return points.asSequence()
             .filter { it.id !in alerted && it.position.isFinite() }
             .map { Approach(it, it.position - progress) }
-            .filter { it.remaining in -15.0..50.0 }
+            .filter { it.remaining in -15.0..threshold.toDouble() }
             .sortedBy { kotlin.math.abs(it.remaining) }
             .firstOrNull()
     }

@@ -1,1 +1,1 @@
-<ExtensionInfo id="waypoint-alert-v2" displayName="@string/app_name" icon="@drawable/ic_waypoint" scansDevices="false" />
+<ExtensionInfo id="waypoint-alert-v2" displayName="@string/app_name" icon="@drawable/waypoint_logo" scansDevices="false" mapLayer="true" />
