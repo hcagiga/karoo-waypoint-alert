@@ -6,15 +6,26 @@ android {
     namespace = "com.medepic.waypointalert"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.medepic.waypointalert"
+        applicationId = "com.medepic.waypointalert.v2"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
+    }
+    signingConfigs {
+        create("release") {
+            val path = System.getenv("WAYPOINT_KEYSTORE")
+            if (!path.isNullOrBlank()) {
+                storeFile = file(path)
+                storePassword = System.getenv("WAYPOINT_STORE_PASSWORD")
+                keyAlias = System.getenv("WAYPOINT_KEY_ALIAS")
+                keyPassword = System.getenv("WAYPOINT_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
         }
     }

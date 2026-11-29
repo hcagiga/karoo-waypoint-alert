@@ -25,7 +25,7 @@ class MainActivity : Activity() {
             setPadding(0, 8, 0, 8)
         }
         layout.addView(line("Waypoint Alert", 24f))
-        layout.addView(line("v0.1.1 · Instalada", 18f))
+        layout.addView(line("v0.1.2 · Instalada", 18f))
         layout.addView(line("Avisos a 50 m\nDoble pitido · 5 segundos", 16f))
         layout.addView(line("Inicia una actividad con una ruta y activa la extensión en el Karoo.", 14f))
         layout.addView(Button(this).apply { text = "Cerrar"; setOnClickListener { finish() } })

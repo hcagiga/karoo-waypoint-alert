@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -28,8 +28,48 @@ jobs:
           git clone --depth 1 --branch 1.1.9 https://github.com/hammerheadnav/karoo-ext.git "$RUNNER_TEMP/karoo-ext"
           cd "$RUNNER_TEMP/karoo-ext"
           gradle --no-daemon :lib:publishToMavenLocal
+      - name: Configure signing
+        env:
+          KEYSTORE_B64: ${{ secrets.WAYPOINT_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.WAYPOINT_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.WAYPOINT_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.WAYPOINT_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/waypoint-signing.p12"
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KS"
+            test -n "$STORE_PASSWORD" && test -n "$KEY_PASSWORD" && test -n "$KEY_ALIAS"
+          else
+            # One-off diagnostic release only. Never publish this private key.
+            STORE_PASSWORD="$(openssl rand -hex 24)"
+            KEY_PASSWORD="$STORE_PASSWORD"
+            KEY_ALIAS=waypoint-test
+            echo "::add-mask::$STORE_PASSWORD"
+            keytool -genkeypair -storetype PKCS12 -keystore "$KS" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Waypoint Alert Test"
+          fi
+          chmod 600 "$KS"
+          {
+            echo "WAYPOINT_KEYSTORE=$KS"
+            echo "WAYPOINT_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "WAYPOINT_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "WAYPOINT_KEY_ALIAS=$KEY_ALIAS"
+          } >> "$GITHUB_ENV"
       - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - name: Verify APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: KarooWaypointAlert-v0.1.1
+          name: KarooWaypointAlert-v0.1.2
           path: app/build/outputs/apk/release/app-release.apk
+      - name: Publish one-off installation test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v0.1.2 >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace APK with a different signature."
+            exit 0
+          fi
+          gh release create v0.1.2 app/build/outputs/apk/release/app-release.apk manifest.json --target "$GITHUB_SHA" --title "Waypoint Alert 0.1.2" --notes "Clean-install diagnostic build. New package and test certificate; future permanent-signature builds may require uninstalling this test version."

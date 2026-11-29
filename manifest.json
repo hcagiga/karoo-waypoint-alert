@@ -1,0 +1,10 @@
+{
+  "label": "Waypoint Alert",
+  "packageName": "com.medepic.waypointalert.v2",
+  "latestApkUrl": "https://github.com/hcagiga/karoo-waypoint-alert/releases/latest/download/app-release.apk",
+  "latestVersion": "0.1.2",
+  "latestVersionCode": 3,
+  "developer": "Mediterranean Epic",
+  "description": "Avisos de waypoints a 50 m con doble pitido.",
+  "releaseNotes": "Prueba de instalación limpia desde Hammerhead Companion."
+}
