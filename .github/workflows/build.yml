@@ -28,8 +28,8 @@ jobs:
           git clone --depth 1 --branch 1.1.9 https://github.com/hammerheadnav/karoo-ext.git "$RUNNER_TEMP/karoo-ext"
           cd "$RUNNER_TEMP/karoo-ext"
           gradle --no-daemon :lib:publishToMavenLocal
-      - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: KarooWaypointAlert
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: KarooWaypointAlert-v0.1.1
+          path: app/build/outputs/apk/release/app-release.apk
