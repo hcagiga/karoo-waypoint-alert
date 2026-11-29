@@ -14,7 +14,7 @@ class AlertEngine {
         return points.asSequence()
             .filter { it.id !in alerted && it.position.isFinite() }
             .map { Approach(it, it.position - progress) }
-            .filter { it.remaining in -15.0..100.0 }
+            .filter { it.remaining in -15.0..50.0 }
             .sortedBy { kotlin.math.abs(it.remaining) }
             .firstOrNull()
     }
